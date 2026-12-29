@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timer51 · 定时器 0 实验台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f0f3f6;color:#172943;font:15px/1.6 "Microsoft YaHei",sans-serif}
+main{width:min(1040px,94%);margin:25px auto}header,.row,nav{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header{border-bottom:2px solid;margin-bottom:24px;padding-bottom:14px}h1,h2,p{margin:0}h1{font-size:25px}h2{font-size:18px}
+small,.mono,output,strong,pre{font-family:Consolas,monospace}small{font-weight:bold;letter-spacing:1px}
+section{display:grid;grid-template-columns:1.1fr 1fr;gap:18px}article,aside,footer{padding:24px;border-radius:15px;border:1px solid #d4dfe8;background:white;min-width:0}
+input,button{font:inherit;color:inherit;background:#f6f9fc;border:1px solid #d4dfe8;border-radius:7px;min-height:42px;padding:7px 12px}input{width:100%;font:18px monospace;margin-top:6px}button{cursor:pointer}button:hover{border-color:#1781e8}button:disabled{opacity:.6;cursor:default}
+label{flex:1;min-width:115px;font-size:14px}nav{justify-content:start;margin:13px 0 20px;gap:6px}nav button{min-height:34px;font:14px monospace}
+.controls{margin-top:16px}.regs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:15px 0}.regs div{background:#eaf3ff;color:#124d91;padding:12px 15px;border-radius:9px}output{font:bold 34px Consolas,monospace;display:block}
+#math{border-top:1px solid #ddd;padding-top:18px;line-height:1.85;overflow-wrap:anywhere}
+#err{color:#b73b14}#err:not(:empty){margin:12px 0}aside{background:#12243e;color:#fff}aside small{color:#a6bfdc}
+figure{margin:0 auto;display:flex;align-items:center;justify-content:space-evenly;gap:12px;padding:25px 0}svg{width:122px;max-width:44%;fill:#213955}path.on{fill:#66e6c6;filter:drop-shadow(0 0 4px #49e3b855)}strong{display:block;font-size:30px;line-height:1.2;margin-bottom:13px}
+progress{width:100%;height:14px;accent-color:#66e6c6;margin:8px 0 12px}aside button{background:#203958;border-color:#45617e;font-size:14px;flex:1;white-space:nowrap;padding:8px}
+#play{color:#0f3241;background:#66e6c6;font-weight:bold}
+aside p{font-size:13px;color:#b7cce3;margin-top:15px}footer{margin-top:18px}footer p{margin-top:8px;color:#526477;font-size:14px}summary{cursor:pointer;color:#12549a;margin-top:8px}pre{overflow:auto;background:#f4f7fb;padding:15px;font-size:14px}
+@media(max-width:730px){section{grid-template-columns:1fr}article,aside,footer{padding:17px}main{margin:15px auto}header{margin-bottom:12px}h1{font-size:21px}figure{padding:15px 0}svg{width:95px}aside button{min-width:40%}nav button{padding:5px 8px}}
+</style>
+<main>
+<header><h1>定时器 0 实验台</h1><small>TIMER51 &nbsp; / &nbsp; 12T · MODE 1</small></header>
+<section><article>
+<h2>计算装载值</h2>
+<div class="row controls"><label>晶振频率 / MHz<input type="number" id="clock" step="any" min="1" max="48" value="12"></label>
+<label>中断间隔 / ms<input type="number" id="interval" min="0" step="any" value="50"></label></div>
+<nav><button>1 ms</button><button>10 ms</button><button>50 ms</button><button>11.0592 MHz</button></nav>
+<p id="err" role="alert"></p>
+<div id="math"></div>
+<div class="regs"><div><small>TH0 · 高字节</small><output id="hi"></output></div><div><small>TL0 · 低字节</small><output id="lo"></output></div></div>
+<p id="result"></p>
+</article>
+<aside>
+<div class="row"><h2>中断与倒计时</h2><small id="status">暂停</small></div>
+<figure><svg viewBox="-2 -2 114 198" role="img" aria-label="数码管" id="led">
+<path d="M12 10L21 1H89L98 10L89 19H21Z"/>
+<path d="M100 12L109 21V85L100 94L91 85V21Z"/>
+<path d="M100 100L109 109V173L100 182L91 173V109Z"/>
+<path d="M12 184L21 175H89L98 184L89 193H21Z"/>
+<path d="M10 100L19 109V173L10 182L1 173V109Z"/>
+<path d="M10 12L19 21V85L10 94L1 85V21Z"/>
+<path d="M12 97L21 88H89L98 97L89 106H21Z"/></svg>
+<div><small>u8Num</small><strong id="digit"></strong><small>P0 / HEX</small><strong id="port"></strong><small>累计中断</small><div id="total" class="mono"></div></div></figure>
+<div class="row"><small>u8Count</small><span class="mono" id="count"></span></div>
+<progress id="bar" value="0" max="20" aria-label="下次换数前的中断进度"></progress>
+<div class="row"><button id="play">开始</button><button id="step">单次中断</button><button id="skip">下个数字</button><button id="reset">复位</button></div>
+<p>先点单次中断，观察计数器。累计到设定次数后，计数清零，数字减一。显示 0 后回到 9。</p>
+</aside></section>
+<footer><div class="row"><h2>Keil C51 · 共阴极数码管</h2><button id="download">下载 countdown.c ↓</button></div>
+<p>仅模拟理想计数过程，未计入中断响应、软件重装和晶振误差。实际接线需核对 P0 上拉和驱动能力。</p>
+<details><summary>查看当前参数生成的源程序</summary><pre id="code"></pre></details></footer>
+</main>
+<script src="timer.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const {plan,state,source,hex}=Timer51;
+let p, total=0, frame=null, origin;
+const num=v=>+v.toFixed(6);
+function draw(){
+  const s=state(p,total);
+  $('count').textContent=s.count+' / '+p.every;
+  $('total').textContent=total;
+  $('digit').textContent=s.digit;
+  $('port').textContent=hex(s.port);
+  $('bar').max=p.every;$('bar').value=s.count;
+  document.querySelectorAll('path').forEach((el,i)=>el.classList.toggle('on',!!(s.port&(1<<i))));
+}
+function pause(){
+  if(frame!==null)cancelAnimationFrame(frame);
+  frame=null;$('play').textContent='开始';$('status').textContent='暂停';
+}
+function run(now){
+  total=Math.max(total,Math.floor((now-origin)*1000/p.interval));
+  draw();frame=requestAnimationFrame(run);
+}
+$('play').onclick=()=>{
+  if(frame!==null)return pause();
+  origin=performance.now()-total*p.interval/1000;
+  $('play').textContent='暂停';$('status').textContent='运行中';
+  frame=requestAnimationFrame(run);
+};
+$('reset').onclick=()=>{pause();total=0;draw()};
+$('step').onclick=()=>{pause();total++;draw()};
+$('skip').onclick=()=>{pause();total+=p.every-total%p.every;draw()};
+function update(){
+  pause();total=0;p=null;
+  try {p=plan($('clock').valueAsNumber,$('interval').valueAsNumber);$('err').textContent=''}
+  catch(e){$('err').textContent=e.message}
+  document.querySelectorAll('aside button,#download').forEach(el=>el.disabled=!p);
+  if(!p){
+    for(const key of ['hi','lo','math','result','code','digit','total','port','count','status'])$(key).textContent='—';
+    $('bar').value=0;document.querySelectorAll('path').forEach(el=>el.classList.remove('on'));
+    return;
+  }
+  $('math').innerHTML='每次计数　12 ÷ '+p.mhz+' ≈ '+num(p.tick)+' μs<br>计数次数　取整后为 '+p.ticks+
+    '<br>装载初值　65536 − '+p.ticks+' = <b>'+hex(p.reload,4)+'</b>';
+  $('hi').textContent=hex(p.hi);$('lo').textContent=hex(p.lo);
+  $('result').textContent='每 '+p.every+' 次中断换一个数字。'+num(p.interval/1000)+' ms × '+p.every+
+    ' ≈ '+num(p.period/1000)+' ms，距 1 秒偏差 '+num(p.error)+' μs。';
+  if(p.ticks<200)$('err').textContent='间隔很短，实机可能来不及执行中断。建议先用 10 或 50 ms。';
+  $('code').textContent=source(p);draw();
+}
+$('clock').oninput=$('interval').oninput=update;
+document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>{
+  if(i===3)$('clock').value='11.0592';
+  $('interval').value=[1,10,50,50][i];update();
+});
+$('download').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([source(p)],{type:'text/plain'}));
+  a.download='countdown.c';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+update();
+</script></html>
